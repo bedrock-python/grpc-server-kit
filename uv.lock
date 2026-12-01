@@ -535,15 +535,15 @@ wheels = [
 
 [[package]]
 name = "grpcio-reflection"
-version = "1.85.3"
+version = "1.85.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "grpcio" },
     { name = "protobuf" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e3/27/bf133fc0331e6986cfc1011bf6b72c4a45ff6218b5e7e75340ebc2fa07c2/grpcio_reflection-1.85.3.tar.gz", hash = "sha256:12433efd1fb76a2c34611843763330f43c26167419209a55a0383f6a85457e5a", size = 19299, upload-time = "2026-11-18T04:33:27.461Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a6/92/9e57e72d77af61d944638107aca10eb36e7b1ec41f2aee1262649e4c2e4a/grpcio_reflection-1.85.4.tar.gz", hash = "sha256:f4704dc50f5d971ba27a11b35c79b0ee9d5f4ff6ced9f232502dcbbcdf4e7298", size = 19454, upload-time = "2026-11-24T10:13:49.589Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/71/06/2ec68c818db0f21aa91ae096916e5e38e78ec5ed5e034080357aafde4308/grpcio_reflection-1.85.3-py3-none-any.whl", hash = "sha256:6507cf3a78c759167fe3d103f85fa188964c4228b0f0eac94cb6392f5c4b237f", size = 22987, upload-time = "2026-11-18T04:33:10.285Z" },
+    { url = "https://files.pythonhosted.org/packages/2d/c2/76d12263c184aed2b0bff2303b30c8b179c889f1e10d00079c91054d5e89/grpcio_reflection-1.85.4-py3-none-any.whl", hash = "sha256:30ad090e9876e5bd38c2b31b33f4f807b179e79aedbb5e2eb9b8333735d106c3", size = 22987, upload-time = "2026-11-24T10:13:35.355Z" },
 ]
 
 [[package]]
