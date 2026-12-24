@@ -91,4 +91,7 @@ application runtime, not by these providers.
   callers never need an "is it still running?" check — which would be racy
   anyway, since the server can terminate on its own at any moment. Repeated
   requests keep the first reason, which is what actually triggered the stop;
+- `servicers=[...]` lists the servicers to tell about the shutdown before the
+  drain starts, through their `enter_graceful_shutdown()` method; see
+  [Health](health.md#shutdown);
 - a manager instance is reusable across sequential runs.

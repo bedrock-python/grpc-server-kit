@@ -199,11 +199,11 @@ of `0` or `None` disables caching.
 
 | Name | Signature |
 |---|---|
-| `ServerLifecycleManager` | `(server, address, grace_period=5.0, signal_manager=None)` |
+| `ServerLifecycleManager` | `(server, address, grace_period=5.0, signal_manager=None, servicers=())` |
 | `await manager.run(setup_signals=True)` | Serves until termination, request, or signal |
 | `await manager.stop()` | Drains, then restores the previous signal handlers |
 | `manager.request_shutdown(reason="requested")` | From the event loop; from a thread use `loop.call_soon_threadsafe` |
-| `await run_async_grpc_server(server, *, address, grace_period=5.0, setup_signals=True, signal_manager=None)` | The one-call form |
+| `await run_async_grpc_server(server, *, address, grace_period=5.0, setup_signals=True, signal_manager=None, servicers=())` | The one-call form; pass the health servicer in `servicers` so that open `Watch` streams end at the start of the drain |
 | `SignalManager` (`grpc_server_kit.signals`, re-exported from `grpc_server_kit.aio`) | `setup(callback)`, `reset()`, `await reset_async()`; the module-level `setup_signal_handlers` / `reset_signal_handlers` / `await reset_signal_handlers_async()` drive one process-global manager |
 
 ### Interceptors
@@ -269,6 +269,7 @@ Also exported from `grpc_server_kit.aio.interceptors`:
 | Name | Signature |
 |---|---|
 | `AsyncDynamicHealthServicer` | `(checkers=None, cache=None, service_names=None, check_interval=5.0, heartbeat_interval=60.0, check_timeout=10.0)` |
+| `await servicer.enter_graceful_shutdown()` | `NOT_SERVING` from now on, open `Watch` streams end with `UNAVAILABLE`; `GrpcApp` calls it for you |
 | `HealthCache` | `(ttl=5.0)` — TTL freshness plus single-flight; `ttl <= 0` raises `ValueError` |
 | `check_async_overall_health` | `(checkers=None, cache=None, timeout=10.0) -> ServingStatus` |
 | `AsyncHealthChecker` | Protocol: `async check(self) -> bool` |

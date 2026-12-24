@@ -54,7 +54,15 @@ def register(server: grpc.aio.Server) -> None:
 builder.with_servicers(register)   # AsyncGrpcServerBuilder — see advanced.md
 ```
 
-This is what `enable_health()` does under the hood. `heartbeat_interval` must
+This is what `enable_health()` does under the hood. If you run the server
+yourself, hand the servicer to the runner too, so that it learns about a
+[shutdown](#shutdown):
+
+```python
+await run_async_grpc_server(server, address=address, servicers=[servicer])
+```
+
+`heartbeat_interval` must
 be `>= check_interval`; both, along with `check_timeout`, are validated
 eagerly at construction.
 
@@ -129,6 +137,20 @@ Health v1 spec, a `Watch` stream must never end with a clean OK:
 aborts the stream with `INTERNAL` rather than returning — so a client can
 always distinguish "the server told me it's unhealthy" (an ordinary
 `NOT_SERVING` message) from "the watch itself broke" (a stream error).
+
+## Shutdown
+
+When the server starts to drain, the servicer's `enter_graceful_shutdown()` is
+called. From then on `Check` answers `NOT_SERVING`, and every open `Watch`
+stream gets a last `NOT_SERVING` message and ends with `UNAVAILABLE`. Without
+that, one connected watcher would hold the server for its whole grace period.
+Other calls in flight still get the grace period to finish.
+
+`GrpcApp` does this for `enable_health()` and for every servicer passed to
+`add_servicer` that has a method of that name, such as the health servicer
+grpc ships. `ServerLifecycleManager` and `run_async_grpc_server` do it for what
+you pass as `servicers=`. A servicer without the method is left alone. The call
+is permanent: a servicer that has entered shutdown does not serve again.
 
 ## Timeouts
 

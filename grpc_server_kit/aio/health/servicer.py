@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from typing import TYPE_CHECKING, NoReturn
 
@@ -74,6 +75,17 @@ class AsyncDynamicHealthServicer(health_pb2_grpc.HealthServicer):
         self._check_interval = check_interval
         self._heartbeat_interval = heartbeat_interval
         self._check_timeout = check_timeout
+        self._shutting_down = asyncio.Event()
+
+    async def enter_graceful_shutdown(self) -> None:
+        """Report NOT_SERVING from now on and end every open Watch stream.
+
+        Watchers get a last NOT_SERVING update and then UNAVAILABLE, so an open Watch does not hold
+        the server for its whole grace period. Permanent and idempotent, like the method of the
+        same name on the servicer grpc ships. ``GrpcApp`` calls it at the start of the drain;
+        ``ServerLifecycleManager`` does for the servicers it was given.
+        """
+        self._shutting_down.set()
 
     def _validate_service_name(self, service: str) -> bool:
         """Validate gRPC service name ("" is the overall-health wildcard)."""
@@ -106,6 +118,17 @@ class AsyncDynamicHealthServicer(health_pb2_grpc.HealthServicer):
         except Exception:
             logger.exception("Health check failed due to unexpected error", extra={"service": service})
             return health_pb2.HealthCheckResponse.NOT_SERVING
+
+    async def _watch_status(self, service: str) -> health_pb2.HealthCheckResponse.ServingStatus:
+        """Perform a health check that a shutdown does not have to wait for."""
+        check = asyncio.create_task(self._perform_health_check(service=service))
+        shutdown = asyncio.create_task(self._shutting_down.wait())
+        try:
+            await asyncio.wait({check, shutdown}, return_when=asyncio.FIRST_COMPLETED)
+            return health_pb2.HealthCheckResponse.NOT_SERVING if shutdown.done() else check.result()
+        finally:
+            check.cancel()
+            shutdown.cancel()
 
     def _should_send_update(
         self,
@@ -143,6 +166,9 @@ class AsyncDynamicHealthServicer(health_pb2_grpc.HealthServicer):
             logger.debug("Health check for unknown service", extra={"service": request.service})
             return health_pb2.HealthCheckResponse(status=health_pb2.HealthCheckResponse.SERVICE_UNKNOWN)
 
+        if self._shutting_down.is_set():
+            return health_pb2.HealthCheckResponse(status=health_pb2.HealthCheckResponse.NOT_SERVING)
+
         status = await self._perform_health_check(service=request.service)
         logger.debug(
             "Health check completed",
@@ -164,7 +190,8 @@ class AsyncDynamicHealthServicer(health_pb2_grpc.HealthServicer):
         Sends updates when status changes or on heartbeat interval. Per the
         protocol a Watch stream never completes normally: internal failures
         abort the stream with INTERNAL so clients can distinguish a broken
-        watch from a deliberate server shutdown.
+        watch from a deliberate server shutdown, which sends NOT_SERVING and
+        then aborts with UNAVAILABLE.
 
         Yields:
             Streaming health check responses as status changes.
@@ -193,7 +220,10 @@ class AsyncDynamicHealthServicer(health_pb2_grpc.HealthServicer):
 
         try:
             while not context.done():
-                status = await self._perform_health_check(service=request.service)
+                status = await self._watch_status(request.service)
+                stopping = self._shutting_down.is_set()
+                if stopping:
+                    status = health_pb2.HealthCheckResponse.NOT_SERVING
                 now = asyncio.get_running_loop().time()
 
                 if self._should_send_update(status, last_status, last_heartbeat, now):
@@ -204,7 +234,11 @@ class AsyncDynamicHealthServicer(health_pb2_grpc.HealthServicer):
                 if context.done():
                     break
 
-                await asyncio.sleep(self._check_interval)
+                if stopping:
+                    await self._abort_watch(context, grpc.StatusCode.UNAVAILABLE, "Server is shutting down")
+
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(self._shutting_down.wait(), timeout=self._check_interval)
 
         except (asyncio.CancelledError, KeyboardInterrupt, SystemExit):
             logger.info("Health watch cancelled", extra={"service": request.service})
@@ -223,7 +257,9 @@ class AsyncDynamicHealthServicer(health_pb2_grpc.HealthServicer):
     @staticmethod
     async def _abort_watch(
         context: grpc.aio.ServicerContext[health_pb2.HealthCheckRequest, health_pb2.HealthCheckResponse],
+        code: grpc.StatusCode = grpc.StatusCode.INTERNAL,
+        details: str = "Health watch failed",
     ) -> NoReturn:
-        """Terminate a broken Watch stream with an error status (never OK EOF)."""
-        await context.abort(grpc.StatusCode.INTERNAL, "Health watch failed")
+        """Terminate a Watch stream with an error status (never OK EOF)."""
+        await context.abort(code, details)
         raise RuntimeError("ServicerContext.abort() returned instead of raising")

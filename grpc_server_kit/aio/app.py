@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from ..config import GrpcServerConfig
 from ..constants import DEFAULT_HEALTH_CACHE_TTL, DEFAULT_HEALTH_CHECK_TIMEOUT, HEALTH_SERVICE_NAME
 from ..server import bind_server_port
-from .runtime import ServerLifecycleManager
+from .runtime import ServerLifecycleManager, enter_graceful_shutdown
 from .server import AsyncServer, create_async_grpc_server
 
 if TYPE_CHECKING:
@@ -96,6 +96,8 @@ class GrpcApp:
         self._settings = settings
         self._interceptors: list[grpc.aio.ServerInterceptor] = list(interceptors or [])
         self._registrars: list[Callable[[grpc.aio.Server], None]] = []
+        self._servicers: list[object] = []
+        self._health_servicer: object | None = None
         self._reflection_names: list[str] | None = None
         self._channelz_enabled = settings.enable_channelz
         self._health_kwargs: dict[str, Any] | None = None
@@ -113,8 +115,12 @@ class GrpcApp:
         Example::
 
             app.add_servicer(MyServicer(), add_MyServiceServicer_to_server)
+
+        If the servicer has an ``enter_graceful_shutdown`` method, as grpc's own health servicer
+        does, it is called when the server starts to drain.
         """
         self._ensure_not_built()
+        self._servicers.append(servicer)
         self._registrars.append(lambda server: add_to_server(servicer, server))
 
     def register(self, callback: Callable[[grpc.aio.Server], None]) -> None:
@@ -252,8 +258,10 @@ class GrpcApp:
         registrars = list(self._registrars)
         reflection_names = list(self._reflection_names) if self._reflection_names is not None else None
 
+        health_servicer: object | None = None
         if self._health_kwargs is not None:
-            registrars.append(self._make_health_registrar(self._health_kwargs))
+            health_servicer, health_registrar = self._make_health_servicer(self._health_kwargs)
+            registrars.append(health_registrar)
             if reflection_names is not None and HEALTH_SERVICE_NAME not in reflection_names:
                 reflection_names.append(HEALTH_SERVICE_NAME)
 
@@ -281,6 +289,7 @@ class GrpcApp:
         bound_port = bind_server_port(server, self._settings)
 
         self._server = server
+        self._health_servicer = health_servicer
         self._bound_port = bound_port
         return server
 
@@ -295,6 +304,7 @@ class GrpcApp:
             server=server,
             address=f"{self._settings.host}:{self.bound_port}",
             grace_period=self._settings.grace_period,
+            servicers=self._servicers_to_drain(),
         )
         if self._shutdown_requested is not None:
             # A shutdown requested before serving started (e.g. SIGTERM racing
@@ -326,9 +336,14 @@ class GrpcApp:
     ) -> None:
         """Stop the server with the configured grace period."""
         self._finished = True
+        await enter_graceful_shutdown(self._servicers_to_drain())
         await self.server.stop(self._settings.grace_period)
 
     # -- internals --------------------------------------------------------------------
+
+    def _servicers_to_drain(self) -> list[object]:
+        """Every servicer the app knows by object, the built-in health servicer first."""
+        return [self._health_servicer, *self._servicers] if self._health_servicer is not None else self._servicers
 
     def _ensure_not_built(self) -> None:
         if self._server is not None:
@@ -341,7 +356,7 @@ class GrpcApp:
             )
 
     @staticmethod
-    def _make_health_registrar(health_kwargs: dict[str, Any]) -> Callable[[grpc.aio.Server], None]:
+    def _make_health_servicer(health_kwargs: dict[str, Any]) -> tuple[object, Callable[[grpc.aio.Server], None]]:
         try:
             # Deferred import: the [health] extra is optional for the core app.
             from grpc_health.v1 import health_pb2_grpc  # noqa: PLC0415
@@ -365,4 +380,4 @@ class GrpcApp:
         def register(server: grpc.aio.Server) -> None:
             health_pb2_grpc.add_HealthServicer_to_server(servicer, server)
 
-        return register
+        return servicer, register
