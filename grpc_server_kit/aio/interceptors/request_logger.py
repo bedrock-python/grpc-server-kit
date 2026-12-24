@@ -69,7 +69,7 @@ class AsyncRequestLoggerInterceptor(AsyncServerInterceptor):
         logger.info("gRPC request started", extra=log_data)
         try:
             yield
-        except (asyncio.CancelledError, KeyboardInterrupt, SystemExit):
+        except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
             logger.info("gRPC request cancelled", extra={"method": call.method_name})
             raise
         except grpc.aio.AbortError:
