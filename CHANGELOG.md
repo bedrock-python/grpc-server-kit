@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.2](https://github.com/bedrock-python/grpc-server-kit/compare/grpc-server-kit-v0.2.1...grpc-server-kit-v0.2.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* count an error status set with set_code() as an error ([#96](https://github.com/bedrock-python/grpc-server-kit/issues/96)) ([f5ded85](https://github.com/bedrock-python/grpc-server-kit/commit/f5ded85020e5d0b0a58065d53482c0a502722681))
+* end health watches when the server starts to drain ([#95](https://github.com/bedrock-python/grpc-server-kit/issues/95)) ([0cfc183](https://github.com/bedrock-python/grpc-server-kit/commit/0cfc183fa4fcce1d6ea38639213a05c04a51a31e))
+* tear down a cancelled response stream in the context of its RPC ([#97](https://github.com/bedrock-python/grpc-server-kit/issues/97)) ([2227809](https://github.com/bedrock-python/grpc-server-kit/commit/22278097376fd20fc36131e9eaac677e00613f1d))
+
 ## [0.2.1](https://github.com/bedrock-python/grpc-server-kit/compare/grpc-server-kit-v0.2.0...grpc-server-kit-v0.2.1) (2026-10-16)
 
 
