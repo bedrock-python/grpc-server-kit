@@ -11,6 +11,7 @@ unary-stream, stream-unary, stream-stream).
 from __future__ import annotations
 
 import abc
+import asyncio
 import contextlib
 import dataclasses
 import functools
@@ -19,7 +20,9 @@ from typing import TYPE_CHECKING, Any
 import grpc
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable, Collection
+    import contextvars
+    from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Coroutine
+    from types import TracebackType
 
 __all__ = ["AsyncServerInterceptor", "RpcCall", "split_method_name"]
 
@@ -58,6 +61,58 @@ async def _null_around() -> AsyncIterator[None]:
     yield
 
 
+def _current_context() -> contextvars.Context | None:
+    """The context the running task steps in, or None outside a task."""
+    task = asyncio.current_task()
+    return task.get_context() if task is not None else None
+
+
+async def _run_in[T](context: contextvars.Context | None, coro: Coroutine[Any, Any, T]) -> T:
+    """Await ``coro`` in ``context``, which costs a task only when another context is current."""
+    if context is None or context is _current_context():
+        return await coro
+    return await asyncio.get_running_loop().create_task(coro, context=context)
+
+
+class _RpcScope:
+    """An around context manager that is left in the context it was entered in.
+
+    grpc drops the response generator of a stream whose client went away while the server was
+    writing to it. Nothing is raised inside the generator then: the event loop closes it later, in a
+    task of its own, and a teardown running there could not reset a context variable (or detach an
+    OpenTelemetry context) that the setup had set in the task of the RPC.
+    """
+
+    def __init__(self, around: contextlib.AbstractAsyncContextManager[None]) -> None:
+        self._around = around
+        self._context: contextvars.Context | None = None
+
+    async def __aenter__(self) -> _RpcScope:
+        self._context = _current_context()
+        await self._around.__aenter__()
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> bool | None:
+        return await _run_in(self._context, self._leave(exc_type, exc_val, exc_tb))
+
+    async def close(self, stream: Any) -> None:
+        """Close a response stream in the context of the RPC, if it can be closed at all."""
+        if getattr(stream, "aclose", None) is not None:
+            await _run_in(self._context, self._aclose(stream))
+
+    async def _leave(self, *exc_info: Any) -> bool | None:
+        return await self._around.__aexit__(*exc_info)
+
+    @staticmethod
+    async def _aclose(stream: Any) -> None:
+        await stream.aclose()
+
+
 def _get_factory_and_behavior(
     handler: grpc.RpcMethodHandler,
 ) -> tuple[Callable[..., grpc.RpcMethodHandler], Callable[..., Any]]:
@@ -90,6 +145,12 @@ class AsyncServerInterceptor(grpc.aio.ServerInterceptor, abc.ABC):
     covers the whole call. Note that :meth:`grpc.aio.ServicerContext.abort`
     raises :class:`grpc.aio.AbortError` (not ``grpc.RpcError``); interceptors
     that must not treat an intentional abort as a failure should re-raise it.
+
+    A client that goes away is not an ``Exception``: the ``yield`` raises
+    :class:`asyncio.CancelledError`, or :class:`GeneratorExit` when the server
+    was writing a response stream at that moment. Both sides of the ``yield``
+    run in one :class:`contextvars.Context` either way, so a token taken before
+    it can be reset after it.
 
     Args:
         skip_methods: Full RPC method names (e.g. ``"/grpc.health.v1.Health/Check"``)
@@ -212,7 +273,7 @@ class AsyncServerInterceptor(grpc.aio.ServerInterceptor, abc.ABC):
                 request_streaming=request_streaming,
                 response_streaming=True,
             )
-            async with self.around(call):
+            async with _RpcScope(self.around(call)) as scope:
                 result = behavior(request_or_iterator, context)
                 if not hasattr(result, "__aiter__"):
                     # Handlers written against the read/write API are plain
@@ -228,8 +289,6 @@ class AsyncServerInterceptor(grpc.aio.ServerInterceptor, abc.ABC):
                         # break included) so servicer finally-blocks and DI
                         # teardown run inside the RPC, not later under the
                         # event loop's async-generator finalizer.
-                        aclose = getattr(result, "aclose", None)
-                        if aclose is not None:
-                            await aclose()
+                        await scope.close(result)
 
         return invoke

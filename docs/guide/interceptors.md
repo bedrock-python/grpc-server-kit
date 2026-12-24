@@ -113,6 +113,12 @@ except Exception as exc:
     ...                 # genuinely unexpected — map it, log it, capture it
 ```
 
+A client that goes away raises `asyncio.CancelledError` at the `yield`, or
+`GeneratorExit` if the server was busy writing a response stream at that moment.
+Neither is an `Exception`. To record a cancelled call, catch both. The code after
+the `yield` runs in the same `contextvars` context as the code before it in both
+cases, so a token taken before the call can be reset after it.
+
 A `grpc.RpcError` reaching an interceptor is never a status this RPC chose.
 The only subclass grpcio defines is `grpc.aio.AioRpcError`, which a *client*
 call raises: the handler called another service and that call failed. Its

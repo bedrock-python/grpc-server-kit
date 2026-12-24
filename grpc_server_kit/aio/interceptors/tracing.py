@@ -97,7 +97,7 @@ class AsyncTracingInterceptor(AsyncServerInterceptor):
 
             try:
                 yield
-            except (asyncio.CancelledError, KeyboardInterrupt, SystemExit):
+            except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
                 self._set_status(span, grpc.StatusCode.CANCELLED)
                 raise
             except grpc.aio.AbortError as exc:
