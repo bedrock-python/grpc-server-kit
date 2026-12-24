@@ -75,6 +75,10 @@ class AsyncMetricsInterceptor(AsyncServerInterceptor):
             raise
         else:
             grpc_code = resolve_status_code(None, call.context, default=grpc.StatusCode.OK)
+            if grpc_code is not grpc.StatusCode.OK:
+                # The handler chose an error with set_code() and returned. The caller gets that
+                # error, so the call is one, the same as if the handler had aborted.
+                status = "error"
         finally:
             duration = time.perf_counter() - start_time
             try:

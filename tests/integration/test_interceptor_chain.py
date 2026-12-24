@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
@@ -130,6 +131,32 @@ async def test__interceptor_chain__handler_aborts_directly__passes_through_untou
     record = running_server.metrics.for_method(f"/{SERVICE}/AbortDirectly")
     assert record["status"] == "error"
     assert record["grpc_code"] == "PERMISSION_DENIED"
+
+
+@pytest.mark.parametrize("method", ["SetCode", "StreamSetCode"])
+async def test__interceptor_chain__handler_sets_an_error_code_and_returns__is_recorded_as_an_error(
+    channel: grpc.aio.Channel,
+    running_server: RunningServer,
+    caplog: pytest.LogCaptureFixture,
+    method: str,
+) -> None:
+    # Arrange
+    caplog.set_level(logging.INFO, logger="grpc_server_kit.aio.interceptors.request_logger")
+
+    # Act
+    with pytest.raises(grpc.aio.AioRpcError) as exc_info:
+        if method == "SetCode":
+            await channel.unary_unary(f"/{SERVICE}/{method}")(b"go")
+        else:
+            [item async for item in channel.unary_stream(f"/{SERVICE}/{method}")(b"go")]
+
+    # Assert
+    assert exc_info.value.code() == grpc.StatusCode.NOT_FOUND
+    record = running_server.metrics.for_method(f"/{SERVICE}/{method}")
+    assert record["status"] == "error"
+    assert record["grpc_code"] == "NOT_FOUND"
+    messages = [entry.getMessage() for entry in caplog.records]
+    assert messages == ["gRPC request started", "gRPC request failed (client error)"]
 
 
 async def test__interceptor_chain__unary_stream_error_mid_stream__maps_status_after_partial_delivery(

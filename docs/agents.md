@@ -293,7 +293,8 @@ Also exported from `grpc_server_kit.aio.interceptors`:
 
 Two metrics, frozen: `grpc_requests_total` (Counter; labels `service`, `method`,
 `status`, `grpc_code`) and `grpc_request_duration_seconds` (Histogram; labels `service`,
-`method`).
+`method`). `status` is `success` when the caller gets `OK` and `error` otherwise,
+`context.set_code()` included.
 
 ### Dishka (`[dishka]` extra)
 

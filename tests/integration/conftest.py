@@ -68,6 +68,18 @@ async def _abort_directly(_request: bytes, context: grpc.aio.ServicerContext[byt
     raise AssertionError("unreachable")
 
 
+async def _set_code(_request: bytes, context: grpc.aio.ServicerContext[bytes, bytes]) -> bytes:
+    context.set_code(grpc.StatusCode.NOT_FOUND)
+    context.set_details("no such thing")
+    return b""
+
+
+async def _stream_set_code(_request: bytes, context: grpc.aio.ServicerContext[bytes, bytes]) -> AsyncIterator[bytes]:
+    yield b"one"
+    context.set_code(grpc.StatusCode.NOT_FOUND)
+    context.set_details("no such thing")
+
+
 async def _stream(_request: bytes, _context: grpc.aio.ServicerContext[bytes, bytes]) -> AsyncIterator[bytes]:
     yield b"one"
     yield b"two"
@@ -101,6 +113,8 @@ def make_echo_generic_handler() -> grpc.GenericRpcHandler:
             "FailDomainError": grpc.unary_unary_rpc_method_handler(_fail_domain_error),
             "FailRuntimeError": grpc.unary_unary_rpc_method_handler(_fail_runtime_error),
             "AbortDirectly": grpc.unary_unary_rpc_method_handler(_abort_directly),
+            "SetCode": grpc.unary_unary_rpc_method_handler(_set_code),
+            "StreamSetCode": grpc.unary_stream_rpc_method_handler(_stream_set_code),
             "Stream": grpc.unary_stream_rpc_method_handler(_stream),
             "StreamFailMid": grpc.unary_stream_rpc_method_handler(_stream_fail_mid),
             "SumLengths": grpc.stream_unary_rpc_method_handler(_sum_lengths),
