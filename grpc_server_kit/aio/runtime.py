@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import inspect
 import logging
 from typing import TYPE_CHECKING
 
@@ -11,6 +12,7 @@ from ..constants import DEFAULT_GRACE_PERIOD
 from ..signals import SignalManager
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from types import TracebackType
 
     from ..protocols import GrpcAsyncServerProtocol
@@ -22,6 +24,25 @@ logger = logging.getLogger(__name__)
 _POST_STOP_TERMINATION_TIMEOUT = 1.0
 
 
+async def enter_graceful_shutdown(servicers: Iterable[object]) -> None:
+    """Tell every servicer that can be told that the server is about to drain.
+
+    That is a servicer with an ``enter_graceful_shutdown`` method: the kit's health servicer, the
+    one grpc ships, or your own. A servicer without it is left alone, and one that fails is logged,
+    because nothing here may keep the server from stopping.
+    """
+    for servicer in servicers:
+        hook = getattr(servicer, "enter_graceful_shutdown", None)
+        if not callable(hook):
+            continue
+        try:
+            result = hook()
+            if inspect.isawaitable(result):
+                await result
+        except Exception:
+            logger.exception("Servicer failed to enter graceful shutdown", extra={"servicer": type(servicer).__name__})
+
+
 class ServerLifecycleManager:
     """Manages the lifecycle of an async gRPC server.
 
@@ -31,6 +52,9 @@ class ServerLifecycleManager:
         grace_period: Graceful shutdown grace period in seconds. ``None`` maps
             to gRPC's own semantics: all in-flight RPCs are aborted immediately.
         signal_manager: Optional custom signal manager.
+        servicers: Servicers to tell about the shutdown before the drain starts, through their
+            ``enter_graceful_shutdown`` method; the health servicer above all, whose open Watch
+            streams would otherwise hold the drain for the whole grace period.
     """
 
     def __init__(
@@ -39,6 +63,7 @@ class ServerLifecycleManager:
         address: str,
         grace_period: float | None = DEFAULT_GRACE_PERIOD,
         signal_manager: SignalManager | None = None,
+        servicers: Iterable[object] = (),
     ) -> None:
         if grace_period is not None and grace_period < 0:
             raise ValueError(f"grace_period must be non-negative, got {grace_period}")
@@ -47,6 +72,7 @@ class ServerLifecycleManager:
         self._address = address
         self._grace_period = grace_period
         self._signal_manager = signal_manager or SignalManager()
+        self._servicers = tuple(servicers)
         self._stop_event = asyncio.Event()
         self._stop_reason = "terminated"
         self._handlers_set_up = False
@@ -157,7 +183,7 @@ class ServerLifecycleManager:
         logger.info("Shutting down gRPC server...", extra={"reason": self._stop_reason})
 
         # Use a task and shield to ensure stop() completes even if this task is cancelled
-        stop_task: asyncio.Task[None] = asyncio.create_task(self._server.stop(grace=self._grace_period))
+        stop_task: asyncio.Task[None] = asyncio.create_task(self._drain())
         try:
             await asyncio.shield(stop_task)
         except asyncio.CancelledError:
@@ -172,6 +198,11 @@ class ServerLifecycleManager:
 
         logger.info("gRPC server stopped")
 
+    async def _drain(self) -> None:
+        """Announce the shutdown to the servicers, then stop the server."""
+        await enter_graceful_shutdown(self._servicers)
+        await self._server.stop(grace=self._grace_period)
+
     async def _on_signal(self, sig_name: str) -> None:
         """Signal handler."""
         self.request_shutdown(f"signal_{sig_name}")
@@ -184,6 +215,7 @@ async def run_async_grpc_server(
     grace_period: float | None = DEFAULT_GRACE_PERIOD,
     setup_signals: bool = True,
     signal_manager: SignalManager | None = None,
+    servicers: Iterable[object] = (),
 ) -> None:
     """Start gRPC server and handle graceful shutdown lifecycle.
 
@@ -196,11 +228,14 @@ async def run_async_grpc_server(
             to gRPC's own semantics: all in-flight RPCs are aborted immediately.
         setup_signals: Whether to install SIGINT/SIGTERM handlers.
         signal_manager: Optional custom signal manager (a fresh one is created if omitted).
+        servicers: Servicers to tell about the shutdown before the drain starts; pass the health
+            servicer here (see ``ServerLifecycleManager``).
     """
     manager = ServerLifecycleManager(
         server=server,
         address=address,
         grace_period=grace_period,
         signal_manager=signal_manager,
+        servicers=servicers,
     )
     await manager.run(setup_signals=setup_signals)
