@@ -43,6 +43,13 @@ extra) defines exactly two, frozen metrics:
 | `grpc_requests_total` | Counter | `service`, `method`, `status` (`success`/`error`), `grpc_code` |
 | `grpc_request_duration_seconds` | Histogram | `service`, `method` |
 
+`status` follows the code the caller receives: `success` for `OK`, `error` for
+everything else. It does not matter whether the handler raised, aborted, or
+called `context.set_code(...)` and returned. Up to 0.2.1 that last case was
+counted as `status="success"` next to its real `grpc_code`; those calls now
+count under `status="error"`, so expect the `error` series of such methods to
+rise when you upgrade. The request logger reports them as failed as well.
+
 ```python
 from grpc_server_kit.observability.metrics import get_grpc_server_metrics
 

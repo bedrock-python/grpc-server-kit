@@ -90,6 +90,11 @@ class AsyncRequestLoggerInterceptor(AsyncServerInterceptor):
             logger.exception("gRPC request failed (unexpected exception)", extra=extra)
             raise
 
+        status = resolve_status_code(None, call.context, default=grpc.StatusCode.OK)
+        if status is not grpc.StatusCode.OK:
+            # Nothing was raised, but the handler picked an error with set_code().
+            self._log_failure(call, status, exc_info=False)
+            return
         logger.info("gRPC request completed", extra={"method": call.method_name})
 
     def _log_failure(self, call: RpcCall, status: grpc.StatusCode, *, exc_info: bool) -> None:
