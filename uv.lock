@@ -522,15 +522,15 @@ wheels = [
 
 [[package]]
 name = "grpcio-health-checking"
-version = "1.85.4"
+version = "1.86.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "grpcio" },
     { name = "protobuf" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/af/57/8555c4dcf8efe2e216b02e7eb1a07f24ae30194f126929ef5192c15f1300/grpcio_health_checking-1.85.4.tar.gz", hash = "sha256:5d9a36b3baa6642acee337d85ae8e6de129502b0e29da3542bfea884d614770a", size = 18160, upload-time = "2026-11-24T10:13:44.958Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f7/94/0d25791c7323f9d86ac35da1b986b46316f85fa98c07204cefef16627c65/grpcio_health_checking-1.86.1.tar.gz", hash = "sha256:f7eec6c3ad97cf43c6bd08b610e0e33e12c7d9c500a0372a841aceb6f1f5c7b9", size = 18152, upload-time = "2026-12-14T19:11:43.069Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a1/a2/eeff664098b58375d93057fa6d7ab8ad546e7de7dd89684870ad0a4c22ce/grpcio_health_checking-1.85.4-py3-none-any.whl", hash = "sha256:b726d75eeeee456b4a64344fd8c3b58b4d8737ec777b0db508baf1e57389489a", size = 20011, upload-time = "2026-11-24T10:12:27.291Z" },
+    { url = "https://files.pythonhosted.org/packages/d6/2e/2aa595dcb24310b64969ec449f20251fe7fb2792126932466b3daf30a30c/grpcio_health_checking-1.86.1-py3-none-any.whl", hash = "sha256:7a84c2fb81365cfc128085499b7195f0c10a07fe757d8bc8e51cae40e4782fad", size = 20014, upload-time = "2026-12-14T19:10:24.152Z" },
 ]
 
 [[package]]
