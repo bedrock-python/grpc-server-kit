@@ -509,15 +509,15 @@ wheels = [
 
 [[package]]
 name = "grpcio-channelz"
-version = "1.86.0"
+version = "1.86.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "grpcio" },
     { name = "protobuf" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4b/d6/7963bd2fd1c352ad957483145411a8cadd8e27bb978be9c8ec1f40a3401e/grpcio_channelz-1.86.0.tar.gz", hash = "sha256:c7342a2ca5ab821051b04ec23e82d4e384a36b2fc2c6f5f0f8fca662268645fa", size = 22818, upload-time = "2026-11-30T12:24:51.651Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e3/92/f3ccba55e2b6ada652a88e92ddc211969c52d988e997d6881d185ea9491b/grpcio_channelz-1.86.1.tar.gz", hash = "sha256:7cc421333deec393f4773bd2d511b62bb20b2ecc8a7ec69388cfd2a221a633c2", size = 23075, upload-time = "2026-12-14T19:11:40.3Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/63/28/d352b2ba9443bc4c411f89d0c355ec234cd6909cab2f6890641977d9006a/grpcio_channelz-1.86.0-py3-none-any.whl", hash = "sha256:02f536fd83a5dfd00e2ded768d407c0942a63e2958976163a0845d891dd98d7c", size = 24542, upload-time = "2026-11-30T12:23:30.138Z" },
+    { url = "https://files.pythonhosted.org/packages/57/ef/56281da144de86ec3dd30fc4338bfbc188689f4b137f20d01b2d5952ec16/grpcio_channelz-1.86.1-py3-none-any.whl", hash = "sha256:255e3cdc2b4479d3fd940337674e7398672c2b0f02a87d2f9766eb7b2fe4850a", size = 24544, upload-time = "2026-12-14T19:10:20.379Z" },
 ]
 
 [[package]]
