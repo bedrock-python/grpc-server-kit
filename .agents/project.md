@@ -14,7 +14,7 @@
 | Install dependencies | `make install`: `uv sync --group dev --all-extras`, as CI does. Without `--all-extras`, `mypy` cannot load the `pydantic.mypy` plugin and 13 test modules fail at collection. |
 | Format | `make fmt`: `uv run ruff format .`, then `uv run ruff check --fix .` |
 | Lint and type-check | `make check`: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy grpc_server_kit` |
-| Test | `make test-unit` (`uv run pytest -m unit`) and `make test-integration` (`uv run pytest -m integration`). `make test` runs both with `--cov-fail-under=90`. CI runs `uv run pytest -m unit --cov=grpc_server_kit --cov-report=xml --cov-fail-under=90` on Python 3.12, 3.13 and 3.14, and runs `uv run pytest -m integration` in a separate job. |
+| Test | `make test-unit` (`uv run pytest -m unit`) and `make test-integration` (`uv run pytest -m integration`). `make test` runs both with `--cov-fail-under=90`. CI runs `uv run pytest -m unit --cov=grpc_server_kit --cov-report=xml --cov-fail-under=90` on Python 3.12, 3.13, 3.14 and 3.15, and runs `uv run pytest -m integration` in a separate job. |
 | Run locally | A library: nothing to run. Each script in `examples/` starts a server and exits on its own, for example `uv run python examples/minimal_server.py`. The docs: `make docs-serve`. |
 | Stop the local run | Ctrl+C in the terminal of `make docs-serve`. The examples stop by themselves. |
 
